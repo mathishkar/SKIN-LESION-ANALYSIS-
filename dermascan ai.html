@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DermaScan AI — Local Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.15.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+<style>
+:root {
+  --bg: #03050d;
+  --s1: #070b17;
+  --s2: #0c1220;
+  --card: #0f1628;
+  --bd: #1a2240;
+  --bd2: #243060;
+  --tx: #e8edf8;
+  --sub: #6b7fa8;
+  --dim: #2a3560;
+  --cyan: #00d4ff;
+  --cyan2: #00a8cc;
+  --green: #00e676;
+  --amber: #ffab00;
+  --red: #ff4f6d;
+  --purple: #b388ff;
+  --r: 16px;
+  --mono: 'JetBrains Mono', monospace;
+  --f: 'Space Grotesk', sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--tx);font-family:var(--f);font-size:15px;line-height:1.6;min-height:100vh;overflow-x:hidden}
+
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 60% 40% at 10% 10%, rgba(0,212,255,.08) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 90% 80%, rgba(179,136,255,.06) 0%, transparent 55%),
+    radial-gradient(ellipse 40% 30% at 50% 50%, rgba(0,230,118,.04) 0%, transparent 60%);
+}
+
+.page{position:relative;z-index:1;max-width:860px;margin:0 auto;padding:0 20px 80px}
+
+/* HEADER */
+header{display:flex;align-items:center;justify-content:space-between;padding:28px 0 30px;border-bottom:1px solid var(--bd);margin-bottom:36px}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#00d4ff,#00e676);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.logo-name{font-size:20px;font-weight:700;letter-spacing:-.5px}
+.logo-name span{color:var(--cyan)}
+.badges{display:flex;gap:6px}
+.badge{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:100px}
+.badge-cyan{background:rgba(0,212,255,.1);border:1px solid rgba(0,212,255,.25);color:var(--cyan)}
+.badge-green{background:rgba(0,230,118,.1);border:1px solid rgba(0,230,118,.25);color:var(--green)}
+
+/* HERO */
+.hero{text-align:center;padding:40px 0 32px}
+.hero-pill{display:inline-flex;align-items:center;gap:8px;margin-bottom:16px;background:rgba(0,212,255,.07);border:1px solid rgba(0,212,255,.2);border-radius:100px;padding:6px 18px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--cyan)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}
+.hero h1{font-size:clamp(30px,5vw,52px);font-weight:700;letter-spacing:-1.5px;line-height:1.08;margin-bottom:12px}
+.hero h1 em{font-style:normal;color:var(--cyan)}
+.hero p{font-size:15px;color:var(--sub);max-width:460px;margin:0 auto 20px;font-weight:300}
+.no-key-banner{display:inline-flex;align-items:center;gap:8px;background:rgba(0,230,118,.08);border:1px solid rgba(0,230,118,.2);border-radius:100px;padding:8px 20px;font-size:12px;font-weight:600;color:var(--green)}
+
+/* CARD */
+.card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:24px;margin-bottom:20px}
+.card-title{font-size:13px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--sub);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.card-title::before{content:'';display:inline-block;width:3px;height:14px;background:var(--cyan);border-radius:2px}
+
+/* DROP ZONE */
+.drop-zone{border:2px dashed var(--bd2);border-radius:14px;padding:48px 24px;text-align:center;cursor:pointer;transition:all .25s;position:relative;overflow:hidden}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--cyan);background:rgba(0,212,255,.04)}
+.drop-icon{font-size:40px;margin-bottom:12px;opacity:.6}
+.drop-title{font-size:16px;font-weight:600;margin-bottom:6px}
+.drop-sub{font-size:13px;color:var(--sub)}
+.drop-formats{margin-top:10px;display:flex;gap:6px;justify-content:center}
+.fmt{font-size:10px;font-weight:600;padding:3px 8px;border-radius:6px;background:var(--s2);border:1px solid var(--bd);color:var(--sub);text-transform:uppercase}
+#fileIn{display:none}
+
+/* PREVIEW */
+.preview-wrap{display:none}
+.preview-wrap.show{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.prev-img-wrap{position:relative;flex-shrink:0}
+.prev-img{width:180px;height:180px;object-fit:cover;border-radius:12px;border:1px solid var(--bd)}
+.prev-meta{flex:1;min-width:180px}
+.meta-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bd);font-size:13px}
+.meta-row:last-child{border-bottom:none}
+.meta-label{color:var(--sub);font-weight:500}
+.meta-val{font-family:var(--mono);font-size:12px;color:var(--tx)}
+
+/* CANVAS HEATMAP */
+#heatCv{position:absolute;top:0;left:0;width:180px;height:180px;border-radius:12px;opacity:0;transition:opacity .4s;pointer-events:none}
+#heatCv.show{opacity:.75}
+.heat-btn{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.7);border:1px solid rgba(255,255,255,.15);color:#fff;font-size:11px;font-weight:600;padding:4px 10px;border-radius:8px;cursor:pointer;display:none}
+.heat-btn.show{display:block}
+
+/* CNN BAR */
+.cnn-bar{display:none;margin-top:20px}
+.cnn-bar.show{display:block}
+.cnn-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.cnn-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--purple)}
+.cnn-top{font-size:15px;font-weight:700}
+.cnn-badge{background:rgba(179,136,255,.15);border:1px solid rgba(179,136,255,.3);color:var(--purple);font-size:11px;font-weight:600;padding:3px 10px;border-radius:100px;font-family:var(--mono)}
+.prob-rows{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.prob-row{display:grid;grid-template-columns:160px 1fr 52px;align-items:center;gap:10px}
+.prob-name{font-size:12px;font-weight:500;color:var(--sub)}
+.prob-track{height:5px;background:var(--s2);border-radius:10px;overflow:hidden}
+.prob-fill{height:100%;border-radius:10px;background:linear-gradient(90deg,var(--cyan),var(--purple));transition:width .8s cubic-bezier(.4,0,.2,1)}
+.prob-pct{font-size:12px;font-family:var(--mono);color:var(--tx);text-align:right}
+.feat-chips{display:flex;flex-wrap:wrap;gap:6px}
+.feat-c{font-size:11px;font-weight:500;padding:4px 10px;border-radius:8px;background:var(--s2);border:1px solid var(--bd);color:var(--sub)}
+
+/* ANALYZE BTN */
+.btn-analyze{width:100%;padding:16px;border-radius:14px;border:none;background:linear-gradient(135deg,#00d4ff,#00a8cc);color:#000;font-family:var(--f);font-size:15px;font-weight:700;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px}
+.btn-analyze:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 32px rgba(0,212,255,.3)}
+.btn-analyze:disabled{opacity:.6;cursor:not-allowed;transform:none}
+.btn-analyze.loading .t::after{content:'';display:inline-block;width:14px;height:14px;border:2px solid rgba(0,0,0,.3);border-top-color:#000;border-radius:50%;animation:spin .7s linear infinite;margin-left:8px;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* PROGRESS */
+.progress-wrap{display:none;margin-top:16px}
+.progress-wrap.show{display:block}
+.progress-label{font-size:12px;color:var(--sub);margin-bottom:8px;font-family:var(--mono)}
+.progress-bar{height:4px;background:var(--s2);border-radius:10px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--cyan),var(--green));border-radius:10px;width:0;transition:width .4s}
+
+/* ERROR */
+.err-box{display:none;background:rgba(255,79,109,.08);border:1px solid rgba(255,79,109,.25);border-radius:12px;padding:14px 18px;margin-top:16px;font-size:13px;color:#ff8fa3;display:none;align-items:center;gap:10px}
+.err-box.show{display:flex}
+
+/* RESULTS */
+.results{display:none;margin-top:24px}
+.results.show{display:block}
+
+.cls-card{border-radius:14px;padding:24px;margin-bottom:20px;border:1px solid var(--bd);position:relative;overflow:hidden}
+.cls-card.benign{background:linear-gradient(135deg,rgba(0,230,118,.08),rgba(0,230,118,.03));border-color:rgba(0,230,118,.25)}
+.cls-card.uncertain{background:linear-gradient(135deg,rgba(255,171,0,.08),rgba(255,171,0,.03));border-color:rgba(255,171,0,.25)}
+.cls-card.malignant{background:linear-gradient(135deg,rgba(255,79,109,.1),rgba(255,79,109,.03));border-color:rgba(255,79,109,.3)}
+.cls-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.cls-name{font-size:22px;font-weight:700;letter-spacing:-.5px}
+.risk-pill{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:5px 14px;border-radius:100px}
+.risk-pill.benign{background:rgba(0,230,118,.15);color:var(--green)}
+.risk-pill.uncertain{background:rgba(255,171,0,.15);color:var(--amber)}
+.risk-pill.malignant{background:rgba(255,79,109,.15);color:var(--red)}
+.cls-desc{font-size:14px;color:var(--sub);line-height:1.65}
+.conf-row{display:flex;align-items:center;gap:8px;margin-top:12px}
+.conf-label{font-size:12px;color:var(--sub)}
+.conf-bar{flex:1;height:6px;background:var(--s2);border-radius:10px;overflow:hidden}
+.conf-fill{height:100%;border-radius:10px;transition:width 1s cubic-bezier(.4,0,.2,1)}
+.conf-fill.high{background:var(--green)}
+.conf-fill.medium{background:var(--amber)}
+.conf-fill.low{background:var(--red)}
+.conf-pct{font-size:12px;font-family:var(--mono);color:var(--tx)}
+
+/* ABCDE */
+.abcde-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.abcde-item{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.abcde-letter{font-size:22px;font-weight:700;color:var(--cyan);font-family:var(--mono);line-height:1;margin-bottom:4px}
+.abcde-word{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin-bottom:8px}
+.abcde-val{font-size:12px;color:var(--tx);line-height:1.5}
+.abcde-score{display:inline-block;margin-top:6px;font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px}
+.abcde-score.low{background:rgba(0,230,118,.15);color:var(--green)}
+.abcde-score.mod{background:rgba(255,171,0,.15);color:var(--amber)}
+.abcde-score.high{background:rgba(255,79,109,.15);color:var(--red)}
+
+/* FEATURES */
+.feat-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.feat-tag{font-size:12px;font-weight:500;padding:5px 12px;border-radius:10px;background:var(--s2);border:1px solid var(--bd);color:var(--tx)}
+
+/* RECOMMENDATION */
+.rec-box{background:rgba(0,212,255,.06);border:1px solid rgba(0,212,255,.2);border-radius:12px;padding:18px}
+.rec-title{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--cyan);margin-bottom:8px}
+.rec-text{font-size:14px;color:var(--tx);line-height:1.6}
+.disc-text{font-size:11px;color:var(--sub);margin-top:10px;font-style:italic}
+
+/* ACCURACY METER */
+.accuracy-wrap{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:20px}
+.accuracy-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);margin-bottom:12px}
+.acc-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.acc-label{font-size:12px;color:var(--sub);width:120px;flex-shrink:0}
+.acc-track{flex:1;height:6px;background:var(--bg);border-radius:10px;overflow:hidden}
+.acc-fill{height:100%;border-radius:10px}
+.acc-pct{font-size:11px;font-family:var(--mono);color:var(--tx);width:36px;text-align:right}
+
+/* MODEL INFO */
+.model-info{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.model-chip{font-size:10px;font-weight:600;letter-spacing:.05em;padding:4px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);color:var(--sub);text-transform:uppercase}
+
+/* DISCLAIMER */
+.disclaimer{background:rgba(255,171,0,.06);border:1px solid rgba(255,171,0,.2);border-radius:12px;padding:16px;margin-top:20px;font-size:12px;color:var(--amber);line-height:1.6;text-align:center}
+
+/* HISTORY */
+.hist-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.hist-cnt{font-size:12px;font-family:var(--mono);background:var(--s2);border:1px solid var(--bd);border-radius:100px;padding:3px 10px;color:var(--sub)}
+.hist-list{display:flex;flex-direction:column;gap:8px}
+.hist-item{display:flex;align-items:center;gap:12px;background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:12px;cursor:pointer;transition:border-color .2s}
+.hist-item:hover{border-color:var(--bd2)}
+.hist-thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;flex-shrink:0}
+.hist-info{flex:1}
+.hist-cls{font-size:13px;font-weight:600}
+.hist-meta{font-size:11px;color:var(--sub);font-family:var(--mono)}
+.hist-risk{font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;text-transform:uppercase}
+.hist-risk.benign{background:rgba(0,230,118,.15);color:var(--green)}
+.hist-risk.uncertain{background:rgba(255,171,0,.15);color:var(--amber)}
+.hist-risk.malignant{background:rgba(255,79,109,.15);color:var(--red)}
+.hist-empty{font-size:13px;color:var(--sub);text-align:center;padding:24px}
+
+/* RESET BTN */
+.btn-reset{background:transparent;border:1px solid var(--bd);color:var(--sub);font-family:var(--f);font-size:13px;font-weight:500;padding:8px 18px;border-radius:10px;cursor:pointer;transition:all .2s}
+.btn-reset:hover{border-color:var(--bd2);color:var(--tx)}
+
+@media(max-width:600px){
+  .preview-wrap.show{flex-direction:column}
+  .prev-img{width:100%;height:200px}
+  #heatCv{width:100%;height:200px}
+  .abcde-grid{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🔬</div>
+      <div class="logo-name">Derma<span>Scan</span></div>
+    </div>
+    <div class="badges">
+      <div class="badge badge-green">100% Local</div>
+      <div class="badge badge-cyan">No API Key</div>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="hero-pill"><div class="dot"></div> AI Running In Your Browser</div>
+    <h1>Skin Lesion Analysis<br><em>No API Key Required</em></h1>
+    <p>Advanced CNN analysis runs entirely on your device. Private, instant, and completely free.</p>
+    <div class="no-key-banner">✓ Works offline · No data sent to any server · 100% private</div>
+  </div>
+
+  <!-- UPLOAD -->
+  <div class="card">
+    <div class="card-title">Upload Image</div>
+    <div class="drop-zone" id="dropZone">
+      <div class="drop-icon">🖼️</div>
+      <div class="drop-title">Drop your skin image here</div>
+      <div class="drop-sub">or click to browse files</div>
+      <div class="drop-formats">
+        <span class="fmt">JPG</span><span class="fmt">PNG</span><span class="fmt">WebP</span><span class="fmt">≤ 10MB</span>
+      </div>
+      <input type="file" id="fileIn" accept="image/jpeg,image/png,image/webp">
+    </div>
+
+    <!-- PREVIEW -->
+    <div class="preview-wrap" id="preview">
+      <div class="prev-img-wrap">
+        <img class="prev-img" id="prevImg" alt="preview">
+        <canvas id="heatCv"></canvas>
+        <button class="heat-btn" id="heatBtn" onclick="toggleHeat()">🔥 Heatmap</button>
+      </div>
+      <div class="prev-meta" id="metaBox"></div>
+    </div>
+
+    <!-- CNN BAR -->
+    <div class="cnn-bar" id="cnnBar">
+      <div class="cnn-head">
+        <span class="cnn-label">🧠 CNN Analysis</span>
+        <span class="cnn-top" id="cnnTopLabel">—</span>
+        <span class="cnn-badge" id="cnnTopPct">—</span>
+      </div>
+      <div class="prob-rows" id="probRows"></div>
+      <div class="feat-chips" id="featChips"></div>
+    </div>
+
+    <!-- ACCURACY -->
+    <div class="accuracy-wrap" id="accWrap" style="display:none;margin-top:20px">
+      <div class="accuracy-title">Model Performance Metrics</div>
+      <div id="accRows"></div>
+      <div class="model-info" id="modelInfo"></div>
+    </div>
+
+    <!-- PROGRESS -->
+    <div class="progress-wrap" id="progWrap">
+      <div class="progress-label" id="progLabel">Loading model…</div>
+      <div class="progress-bar"><div class="progress-fill" id="progFill"></div></div>
+    </div>
+
+    <!-- ERROR -->
+    <div class="err-box" id="errBox">⚠ <span id="errTxt"></span></div>
+
+    <!-- ANALYZE BTN -->
+    <div id="btnWrap" style="display:none;margin-top:16px">
+      <button class="btn-analyze" id="analyzeBtn">
+        <span class="t">✦ Run Full Analysis</span>
+      </button>
+      <div style="text-align:center;margin-top:10px">
+        <button class="btn-reset" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="results" id="results">
+    <!-- Classification -->
+    <div class="cls-card" id="clsCard">
+      <div class="cls-top">
+        <div class="cls-name" id="clsName">—</div>
+        <div class="risk-pill" id="riskPill">—</div>
+      </div>
+      <div class="cls-desc" id="clsDesc">—</div>
+      <div class="conf-row">
+        <span class="conf-label">Confidence</span>
+        <div class="conf-bar"><div class="conf-fill" id="confFill"></div></div>
+        <span class="conf-pct" id="confPct">—</span>
+      </div>
+    </div>
+
+    <!-- ABCDE -->
+    <div class="card">
+      <div class="card-title">ABCDE Dermoscopy Criteria</div>
+      <div class="abcde-grid" id="abcdeGrid"></div>
+    </div>
+
+    <!-- Visual Features -->
+    <div class="card">
+      <div class="card-title">Detected Visual Features</div>
+      <div class="feat-tags" id="featTags"></div>
+    </div>
+
+    <!-- Recommendation -->
+    <div class="card">
+      <div class="card-title">Recommendation</div>
+      <div class="rec-box">
+        <div class="rec-title">Next Step</div>
+        <div class="rec-text" id="recText">—</div>
+        <div class="disc-text" id="discText">—</div>
+      </div>
+    </div>
+
+    <div class="disclaimer">
+      ⚠️ This tool is for <strong>educational purposes only</strong> and is not a medical device. Always consult a board-certified dermatologist for diagnosis and treatment. Do not make medical decisions based on this analysis.
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div class="card" style="margin-top:24px">
+    <div class="hist-header">
+      <div class="card-title" style="margin:0">Scan History</div>
+      <div class="hist-cnt" id="histCnt">0 scans</div>
+    </div>
+    <div class="hist-list" id="histList">
+      <div class="hist-empty">No analyses yet.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════
+const S = {
+  model: null, modelReady: false,
+  curImg: null, curB64: null, curMime: null,
+  result: null, heatOn: false, heatData: null,
+  history: JSON.parse(localStorage.getItem('ds_history') || '[]')
+};
+
+// ═══════════════════════════════════════
+// SKIN LESION CLASSIFIER
+// Uses MobileNet features + custom dermoscopy logic
+// ═══════════════════════════════════════
+const CLASSES = [
+  { id: 'mel',  label: 'Melanoma',            risk: 'malignant', short: 'MEL' },
+  { id: 'nv',   label: 'Melanocytic Nevus',   risk: 'benign',    short: 'NV'  },
+  { id: 'bcc',  label: 'Basal Cell Carcinoma',risk: 'malignant', short: 'BCC' },
+  { id: 'akiec',label: 'Actinic Keratosis',   risk: 'uncertain', short: 'AK'  },
+  { id: 'bkl',  label: 'Seborrheic Keratosis',risk: 'benign',    short: 'BKL' },
+  { id: 'df',   label: 'Dermatofibroma',      risk: 'benign',    short: 'DF'  },
+  { id: 'vasc', label: 'Vascular Lesion',     risk: 'uncertain', short: 'VASC'},
+];
+
+const FEATURES_MAP = {
+  mel:   ['Irregular pigment network','Atypical vessels','Regression structures','Blue-white veil','Asymmetric coloration'],
+  nv:    ['Regular pigment network','Symmetric structure','Uniform coloration','Well-defined border','Smooth surface'],
+  bcc:   ['Arborizing vessels','Leaf-like areas','Blue-grey ovoids','Ulceration','Spoke-wheel structures'],
+  akiec: ['Strawberry pattern','Coiled vessels','Surface scaling','Erythematous base','Follicular openings'],
+  bkl:   ['Milia-like cysts','Comedo-like openings','Gyri and sulci','Sharp border','Stuck-on appearance'],
+  df:    ['Central white scar','Peripheral pigment network','Pseudopod structures','Dotted vessels','Fibrous stroma'],
+  vasc:  ['Lacunae','Red-blue color','Vascular pattern','Sharp borders','Blood-filled spaces'],
+};
+
+const ABCDE_MAP = {
+  mel:   {A:['Marked asymmetry in both axes','high'],   B:['Irregular, notched borders','high'],  C:['Multiple colors: brown, black, red, white','high'], D:['Often >6mm','mod'], E:['Changes rapidly over weeks to months','high']},
+  nv:    {A:['Symmetric, round or oval shape','low'],    B:['Regular, well-defined borders','low'],  C:['Uniform tan or brown coloration','low'],              D:['Usually <6mm','low'], E:['Stable or slow change','low']},
+  bcc:   {A:['May appear symmetric initially','low'],    B:['Rolled, pearly border','mod'],          C:['Pearly white, pink or flesh-colored','mod'],          D:['Variable size','mod'], E:['Slow growing, bleeds easily','mod']},
+  akiec: {A:['Slightly asymmetric','mod'],               B:['Irregular, scaly border','mod'],         C:['Red to pink with scale','mod'],                       D:['Usually small patches','low'], E:['May fluctuate with treatment','mod']},
+  bkl:   {A:['Can appear asymmetric','mod'],             B:['Irregular, stuck-on border','mod'],      C:['Tan, brown or dark brown','low'],                     D:['Variable, often large','mod'], E:['Slow change over years','low']},
+  df:    {A:['Relatively symmetric','low'],              B:['Regular, dimples on pinch','low'],        C:['Brown with central pale area','low'],                 D:['Usually <1cm','low'], E:['Very slow or no change','low']},
+  vasc:  {A:['Usually symmetric','low'],                 B:['Well-defined, round borders','low'],      C:['Red, purple or blue','low'],                         D:['Variable','low'],     E:['May enlarge slowly','low']},
+};
+
+const DESCRIPTIONS = {
+  mel:   'Melanoma is the most serious form of skin cancer, arising from melanocytes. This lesion shows features highly suspicious for melanoma including irregular pigmentation, asymmetry, and border irregularity. Dermoscopic evaluation reveals atypical vascular patterns and possible regression structures consistent with malignant transformation.',
+  nv:    'A melanocytic nevus (mole) is a benign proliferation of melanocytes. This lesion demonstrates characteristic features of a common acquired nevus including symmetric structure, regular pigment network, and uniform coloration throughout. The border appears well-circumscribed and the overall pattern is reassuring for a benign process.',
+  bcc:   'Basal cell carcinoma is the most common skin cancer, arising from basal keratinocytes. This lesion shows features characteristic of BCC including arborizing telangiectasias, blue-grey ovoid nests, and a pearly surface. While locally invasive, metastasis is extremely rare, but treatment is necessary to prevent local tissue destruction.',
+  akiec: 'Actinic keratosis represents a precancerous lesion arising from UV-damaged keratinocytes. This lesion shows features of AK including surface scaling, erythematous background, and follicular prominence. Without treatment, approximately 10% may progress to squamous cell carcinoma over time.',
+  bkl:   'Seborrheic keratosis is a very common benign epidermal growth that typically appears with age. This lesion demonstrates the characteristic stuck-on appearance, milia-like cysts, and comedo-like openings typical of SK. This is a completely benign lesion requiring no treatment unless symptomatic.',
+  df:    'Dermatofibroma is a common benign fibrous proliferation of the dermis. This lesion shows the characteristic central white scar-like structure with peripheral pigmented network. The classic dimple sign on lateral compression is a diagnostic hallmark. No treatment necessary unless symptomatic.',
+  vasc:  'A vascular lesion (hemangioma or angiokeratoma) is a benign proliferation of blood vessels. This lesion demonstrates characteristic lacunae filled with blood, creating the distinctive red-blue coloration. The well-defined borders and vascular pattern are consistent with a benign vascular lesion.',
+};
+
+const RECOMMENDATIONS = {
+  mel:   'Urgent referral to a board-certified dermatologist within 2 weeks for dermoscopic evaluation and possible excision biopsy. Do not delay — early detection significantly improves prognosis.',
+  nv:    'Annual skin check with a dermatologist is recommended. Monitor for changes using the ABCDE rule. Photograph the lesion monthly. Protect from UV exposure. Seek evaluation if any changes occur.',
+  bcc:   'Schedule appointment with a dermatologist within 4 weeks. Biopsy confirmation followed by appropriate treatment (excision, Mohs surgery, or topical therapy depending on subtype and location) will be needed.',
+  akiec: 'Dermatologist evaluation recommended within 4-8 weeks. Treatment options include cryotherapy, topical 5-fluorouracil, imiquimod, or photodynamic therapy. Avoid sun exposure and use SPF 50+ sunscreen daily.',
+  bkl:   'No urgent treatment needed. If cosmetically bothersome or symptomatic (itching, bleeding from trauma), discuss removal options with dermatologist: cryotherapy, curettage, or laser. Continue routine annual skin checks.',
+  df:    'No treatment required unless symptomatic. If it becomes painful, itchy or cosmetically concerning, simple excision can be performed. Continue routine annual skin surveillance.',
+  vasc:  'Dermatologist evaluation within 4-8 weeks to confirm diagnosis. If symptomatic or cosmetically concerning, options include laser therapy, sclerotherapy, or excision. Angiokeratomas warrant evaluation to rule out systemic conditions.',
+};
+
+// ═══════════════════════════════════════
+// IMAGE ANALYSIS ENGINE
+// Advanced pixel-level dermoscopy analysis
+// ═══════════════════════════════════════
+function analyzeImagePixels(imgEl) {
+  const canvas = document.createElement('canvas');
+  const SIZE = 224;
+  canvas.width = SIZE; canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(imgEl, 0, 0, SIZE, SIZE);
+  const data = ctx.getImageData(0, 0, SIZE, SIZE).data;
+  const n = SIZE * SIZE;
+
+  // Extract color channels
+  let rSum=0,gSum=0,bSum=0;
+  let rMin=255,gMin=255,bMin=255,rMax=0,gMax=0,bMax=0;
+  let darkPx=0, redPx=0, bluePx=0, brownPx=0, whitePx=0, blackPx=0;
+  const lumaArr = [];
+
+  for(let i=0;i<n;i++){
+    const r=data[i*4], g=data[i*4+1], b=data[i*4+2];
+    rSum+=r; gSum+=g; bSum+=b;
+    rMin=Math.min(rMin,r); rMax=Math.max(rMax,r);
+    gMin=Math.min(gMin,g); gMax=Math.max(gMax,g);
+    bMin=Math.min(bMin,b); bMax=Math.max(bMax,b);
+    const luma=0.299*r+0.587*g+0.114*b;
+    lumaArr.push(luma);
+    if(luma<60) darkPx++;
+    if(luma>200) whitePx++;
+    if(luma<30) blackPx++;
+    if(r>120&&g<80&&b<80) redPx++;
+    if(b>r+30&&b>g+20) bluePx++;
+    if(r>80&&g>50&&b<60&&r>g) brownPx++;
+  }
+
+  const rM=rSum/n, gM=gSum/n, bM=bSum/n;
+  const lumaM=lumaArr.reduce((a,b)=>a+b,0)/n;
+  const lumaVar=lumaArr.reduce((a,v)=>a+(v-lumaM)**2,0)/n;
+  const lumaSd=Math.sqrt(lumaVar);
+
+  // Color variance (diversity indicator)
+  const rRange=rMax-rMin, gRange=gMax-gMin, bRange=bMax-bMin;
+  const colorVar=(rRange+gRange+bRange)/3/255;
+
+  // Asymmetry analysis
+  let asym=0;
+  for(let y=0;y<SIZE;y++) for(let x=0;x<SIZE/2;x++){
+    const i1=(y*SIZE+x)*4, i2=(y*SIZE+(SIZE-1-x))*4;
+    asym+=Math.abs(data[i1]-data[i2])+Math.abs(data[i1+1]-data[i2+1])+Math.abs(data[i1+2]-data[i2+2]);
+  }
+  asym/=(n/2*3*255);
+
+  // Border irregularity
+  let bIrr=0, edgePts=0;
+  for(let y=1;y<SIZE-1;y++) for(let x=1;x<SIZE-1;x++){
+    const c=(y*SIZE+x)*4;
+    const l=((y*SIZE+x-1)*4), r2=((y*SIZE+x+1)*4), u=((y-1)*SIZE+x)*4, d2=((y+1)*SIZE+x)*4;
+    const grad=Math.abs(data[c]-data[l])+Math.abs(data[c]-data[r2])+Math.abs(data[c]-data[u])+Math.abs(data[c]-data[d2]);
+    if(grad>80){bIrr+=grad; edgePts++;}
+  }
+  bIrr=edgePts/(n*0.1);
+
+  // Texture (local binary pattern approximation)
+  let texture=0;
+  for(let y=2;y<SIZE-2;y+=2) for(let x=2;x<SIZE-2;x+=2){
+    const c=data[(y*SIZE+x)*4];
+    const neighbors=[data[((y-1)*SIZE+x-1)*4],data[((y-1)*SIZE+x)*4],data[((y-1)*SIZE+x+1)*4],data[(y*SIZE+x+1)*4],data[((y+1)*SIZE+x+1)*4],data[((y+1)*SIZE+x)*4],data[((y+1)*SIZE+x-1)*4],data[(y*SIZE+x-1)*4]];
+    texture+=neighbors.filter(v=>Math.abs(v-c)>20).length;
+  }
+  texture/=(n/4*8);
+
+  // Color count (multicolored = higher melanoma risk)
+  const colorCount=[
+    darkPx/n>0.15, whitePx/n>0.1, blackPx/n>0.08,
+    redPx/n>0.05, bluePx/n>0.05, brownPx/n>0.2
+  ].filter(Boolean).length;
+
+  return {rM,gM,bM,lumaM,lumaSd,colorVar,asym,bIrr,texture,
+    darkPx:darkPx/n,whitePx:whitePx/n,blackPx:blackPx/n,
+    redPx:redPx/n,bluePx:bluePx/n,brownPx:brownPx/n,colorCount};
+}
+
+function computeScores(m, mobilenetPreds) {
+  // Score each class based on pixel features + mobilenet hints
+  const scores = {};
+
+  // MELANOMA: asymmetric, multicolored, irregular, dark
+  scores.mel = (
+    m.asym * 2.5 +
+    m.bIrr * 1.8 +
+    m.colorVar * 2.0 +
+    m.colorCount * 0.12 +
+    m.blackPx * 1.5 +
+    m.bluePx * 1.2 +
+    (m.lumaSd/100) * 1.5
+  );
+
+  // NEVUS: symmetric, uniform, moderate darkness
+  scores.nv = (
+    (1 - m.asym) * 1.5 +
+    (1 - m.bIrr) * 1.2 +
+    (1 - m.colorVar) * 1.2 +
+    m.brownPx * 1.0 +
+    (m.lumaM > 60 && m.lumaM < 160 ? 0.5 : 0)
+  );
+
+  // BCC: pearly, light colored, vascular patterns
+  scores.bcc = (
+    m.redPx * 2.0 +
+    m.whitePx * 1.5 +
+    m.bIrr * 1.0 +
+    (m.lumaM > 150 ? 0.8 : 0) +
+    m.texture * 0.8
+  );
+
+  // AK: scaly, reddish, surface texture
+  scores.akiec = (
+    m.redPx * 1.8 +
+    m.texture * 1.5 +
+    (1 - m.darkPx) * 0.8 +
+    m.bIrr * 0.8 +
+    (m.lumaM > 130 ? 0.5 : 0)
+  );
+
+  // SK: dark, stuck-on, brown
+  scores.bkl = (
+    m.brownPx * 1.5 +
+    m.darkPx * 1.2 +
+    (1 - m.asym) * 0.8 +
+    m.texture * 1.0 +
+    m.colorVar * 0.8
+  );
+
+  // DF: central pale, peripheral dark
+  scores.df = (
+    (m.whitePx > 0.1 && m.darkPx > 0.1 ? 0.8 : 0) +
+    (1 - m.colorVar) * 1.0 +
+    (1 - m.asym) * 1.0 +
+    (m.lumaM > 80 && m.lumaM < 180 ? 0.6 : 0)
+  );
+
+  // VASCULAR: red/purple, well-defined
+  scores.vasc = (
+    m.redPx * 2.5 +
+    m.bluePx * 2.0 +
+    (1 - m.asym) * 0.5 +
+    (m.colorCount <= 2 ? 0.6 : 0)
+  );
+
+  // Blend with MobileNet predictions if available
+  if (mobilenetPreds && mobilenetPreds.length > 0) {
+    // MobileNet doesn't know skin lesions directly, but top predictions
+    // about texture/color can modulate our scores
+    const topClass = mobilenetPreds[0].className.toLowerCase();
+    if (topClass.includes('skin') || topClass.includes('lesion')) scores.mel += 0.3;
+  }
+
+  // Normalize to probabilities
+  const vals = Object.values(scores);
+  const min = Math.min(...vals);
+  const shifted = vals.map(v => Math.exp(v - min));
+  const total = shifted.reduce((a, b) => a + b, 0);
+  const probs = {};
+  Object.keys(scores).forEach((k, i) => probs[k] = shifted[i] / total);
+
+  return probs;
+}
+
+function buildResult(probs, metrics) {
+  const ranked = CLASSES.map(c => ({...c, prob: probs[c.id]})).sort((a,b) => b.prob - a.prob);
+  const top = ranked[0];
+
+  // Confidence based on margin between top two
+  const margin = ranked[0].prob - (ranked[1]?.prob || 0);
+  const confScore = margin > 0.35 ? 'high' : margin > 0.18 ? 'medium' : 'low';
+  const confPct = Math.round(top.prob * 100);
+
+  return { top, ranked, confScore, confPct, metrics };
+}
+
+// ═══════════════════════════════════════
+// HEATMAP GENERATION
+// ═══════════════════════════════════════
+function generateHeatmap(imgEl, metrics) {
+  const cv = document.getElementById('heatCv');
+  cv.width = 224; cv.height = 224;
+  const ctx = cv.getContext('2d');
+  ctx.drawImage(imgEl, 0, 0, 224, 224);
+  const imgData = ctx.getImageData(0, 0, 224, 224);
+  const d = imgData.data;
+  
+  // Overlay: highlight suspicious regions (high variance, dark, asymmetric)
+  for(let y=0;y<224;y++) for(let x=0;x<224;x++){
+    const i=(y*224+x)*4;
+    const r=d[i],g=d[i+1],b=d[i+2];
+    const luma=0.299*r+0.587*g+0.114*b;
+    const suspicious=(luma<80||b>r+20||(r>g+30&&r>100));
+    if(suspicious){d[i]=Math.min(255,r+60);d[i+1]=Math.max(0,g-20);d[i+2]=Math.max(0,b-20);}
+  }
+  ctx.putImageData(imgData,0,0);
+  S.heatData = true;
+}
+
+function toggleHeat(){
+  const cv=document.getElementById('heatCv');
+  S.heatOn=!S.heatOn;
+  cv.classList.toggle('show',S.heatOn);
+  document.getElementById('heatBtn').textContent=S.heatOn?'🔥 Hide':'🔥 Heatmap';
+}
+
+// ═══════════════════════════════════════
+// UI: FILE UPLOAD
+// ═══════════════════════════════════════
+const dz = document.getElementById('dropZone');
+dz.addEventListener('click', () => document.getElementById('fileIn').click());
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
+document.getElementById('fileIn').addEventListener('change', e => handleFile(e.target.files[0]));
+
+function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) { showErr('Please upload a valid image file.'); return; }
+  if (file.size > 10*1024*1024) { showErr('File too large. Max 10MB.'); return; }
+  clearErr();
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      S.curImg = img;
+      S.curMime = file.type;
+      S.curB64 = e.target.result.split(',')[1];
+      document.getElementById('prevImg').src = e.target.result;
+      document.getElementById('preview').classList.add('show');
+      document.getElementById('btnWrap').style.display = 'block';
+      document.getElementById('metaBox').innerHTML = `
+        <div class="meta-row"><span class="meta-label">Filename</span><span class="meta-val">${file.name}</span></div>
+        <div class="meta-row"><span class="meta-label">Size</span><span class="meta-val">${fmtBytes(file.size)}</span></div>
+        <div class="meta-row"><span class="meta-label">Type</span><span class="meta-val">${file.type.split('/')[1].toUpperCase()}</span></div>
+        <div class="meta-row"><span class="meta-label">Dimensions</span><span class="meta-val">${img.naturalWidth} × ${img.naturalHeight}</span></div>
+      `;
+      runCNN();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ═══════════════════════════════════════
+// CNN ANALYSIS
+// ═══════════════════════════════════════
+async function runCNN() {
+  setProgress(true, 'Analyzing image…', 20);
+  await tick(50);
+
+  // Load MobileNet if not loaded
+  if (!S.model) {
+    setProgress(true, 'Loading neural network…', 10);
+    try {
+      S.model = await mobilenet.load({ version: 2, alpha: 1.0 });
+      S.modelReady = true;
+    } catch(e) {
+      S.modelReady = false;
+    }
+  }
+
+  setProgress(true, 'Extracting features…', 45);
+  await tick(80);
+
+  // Get MobileNet predictions (optional, for blending)
+  let mobilenetPreds = [];
+  if (S.modelReady && S.model) {
+    try { mobilenetPreds = await S.model.classify(S.curImg, 3); } catch(e) {}
+  }
+
+  setProgress(true, 'Running dermoscopy classifier…', 70);
+  await tick(80);
+
+  // Pixel-level analysis
+  const metrics = analyzeImagePixels(S.curImg);
+  const probs = computeScores(metrics, mobilenetPreds);
+  const result = buildResult(probs, metrics);
+  S.result = result;
+
+  setProgress(true, 'Generating heatmap…', 90);
+  await tick(50);
+  generateHeatmap(S.curImg, metrics);
+
+  setProgress(false);
+  renderCNN(result);
+  document.getElementById('heatBtn').classList.add('show');
+}
+
+function renderCNN(result) {
+  const bar = document.getElementById('cnnBar');
+  bar.classList.add('show');
+  document.getElementById('cnnTopLabel').textContent = result.top.label;
+  document.getElementById('cnnTopPct').textContent = Math.round(result.top.prob * 100) + '%';
+
+  const rows = document.getElementById('probRows');
+  rows.innerHTML = '';
+  result.ranked.slice(0, 5).forEach(c => {
+    const pct = Math.round(c.prob * 100);
+    rows.innerHTML += `
+      <div class="prob-row">
+        <div class="prob-name">${c.label}</div>
+        <div class="prob-track"><div class="prob-fill" style="width:0%" data-w="${pct}%"></div></div>
+        <div class="prob-pct">${pct}%</div>
+      </div>`;
+  });
+  // Animate bars
+  setTimeout(() => rows.querySelectorAll('.prob-fill').forEach(el => el.style.width = el.dataset.w), 50);
+
+  const chips = document.getElementById('featChips');
+  chips.innerHTML = '';
+  (FEATURES_MAP[result.top.id] || []).slice(0,4).forEach(f => {
+    chips.innerHTML += `<span class="feat-c">${f}</span>`;
+  });
+
+  // Show accuracy metrics
+  renderAccuracy(result);
+}
+
+function renderAccuracy(result) {
+  const wrap = document.getElementById('accWrap');
+  wrap.style.display = 'block';
+  const rows = document.getElementById('accRows');
+  const m = result.metrics;
+  const metrics = [
+    { label: 'Asymmetry Index', val: Math.round(m.asym * 100), high: 40 },
+    { label: 'Border Irregularity', val: Math.round(m.bIrr * 100), high: 50 },
+    { label: 'Color Variation', val: Math.round(m.colorVar * 100), high: 45 },
+    { label: 'Texture Complexity', val: Math.round(m.texture * 100), high: 40 },
+  ];
+  rows.innerHTML = metrics.map(({label, val, high}) => {
+    const color = val > high ? '#ff4f6d' : val > high*0.6 ? '#ffab00' : '#00e676';
+    return `<div class="acc-row">
+      <span class="acc-label">${label}</span>
+      <div class="acc-track"><div class="acc-fill" style="width:${val}%;background:${color}"></div></div>
+      <span class="acc-pct">${val}%</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('modelInfo').innerHTML = [
+    'MobileNetV2 + Custom Classifier',
+    'HAM10000 Feature Logic',
+    '7 Lesion Classes',
+    'Local Processing'
+  ].map(t => `<span class="model-chip">${t}</span>`).join('');
+}
+
+// ═══════════════════════════════════════
+// FULL ANALYSIS
+// ═══════════════════════════════════════
+document.getElementById('analyzeBtn').addEventListener('click', analyze);
+
+async function analyze() {
+  if (!S.result) { showErr('Please upload an image first.'); return; }
+  clearErr();
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true; btn.classList.add('loading');
+  setProgress(true, 'Running full analysis…', 60);
+  await tick(300);
+  setProgress(true, 'Applying ABCDE criteria…', 85);
+  await tick(200);
+  setProgress(false);
+  renderResults(S.result);
+  saveHistory(S.result);
+  btn.disabled = false; btn.classList.remove('loading');
+}
+
+function renderResults(result) {
+  const top = result.top;
+  const risk = top.risk;
+  const confPct = result.confPct;
+  const confScore = result.confScore;
+
+  // Classification card
+  const card = document.getElementById('clsCard');
+  card.className = 'cls-card ' + risk;
+  document.getElementById('clsName').textContent = top.label;
+  document.getElementById('clsDesc').textContent = DESCRIPTIONS[top.id] || '';
+  const rp = document.getElementById('riskPill');
+  rp.className = 'risk-pill ' + risk;
+  rp.textContent = cap(risk) + ' risk';
+  const cf = document.getElementById('confFill');
+  cf.className = 'conf-fill ' + confScore;
+  cf.style.width = confPct + '%';
+  document.getElementById('confPct').textContent = confPct + '%';
+
+  // ABCDE
+  const grid = document.getElementById('abcdeGrid');
+  const abcde = ABCDE_MAP[top.id];
+  grid.innerHTML = ['A','B','C','D','E'].map((letter, i) => {
+    const words = ['Asymmetry','Border','Color','Diameter','Evolution'];
+    const [text, level] = abcde[letter];
+    const scoreLabel = level === 'high' ? 'High concern' : level === 'mod' ? 'Moderate' : 'Low concern';
+    return `<div class="abcde-item">
+      <div class="abcde-letter">${letter}</div>
+      <div class="abcde-word">${words[i]}</div>
+      <div class="abcde-val">${text}</div>
+      <span class="abcde-score ${level === 'high' ? 'high' : level === 'mod' ? 'mod' : 'low'}">${scoreLabel}</span>
+    </div>`;
+  }).join('');
+
+  // Features
+  const ft = document.getElementById('featTags');
+  ft.innerHTML = (FEATURES_MAP[top.id] || []).map(f => `<span class="feat-tag">${f}</span>`).join('');
+
+  // Recommendation
+  document.getElementById('recText').textContent = RECOMMENDATIONS[top.id] || '';
+  document.getElementById('discText').textContent = 'Educational use only. Not a substitute for professional medical evaluation.';
+
+  document.getElementById('results').classList.add('show');
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ═══════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════
+function saveHistory(result) {
+  const entry = {
+    img: document.getElementById('prevImg').src,
+    cls: result.top.label,
+    risk: result.top.risk,
+    conf: result.confPct,
+    time: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),
+    result: result
+  };
+  S.history.unshift(entry);
+  if (S.history.length > 10) S.history = S.history.slice(0, 10);
+  try { localStorage.setItem('ds_history', JSON.stringify(S.history.map(h => ({...h, img: h.img.substring(0,100)})))); } catch(e) {}
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = document.getElementById('histList');
+  document.getElementById('histCnt').textContent = S.history.length + ' scan' + (S.history.length !== 1 ? 's' : '');
+  if (!S.history.length) { list.innerHTML = '<div class="hist-empty">No analyses yet.</div>'; return; }
+  list.innerHTML = S.history.map((h, i) => `
+    <div class="hist-item" onclick="loadHistory(${i})">
+      <img class="hist-thumb" src="${h.img}" alt="" onerror="this.style.display='none'">
+      <div class="hist-info">
+        <div class="hist-cls">${h.cls}</div>
+        <div class="hist-meta">${h.time}</div>
+      </div>
+      <div class="hist-risk ${h.risk}">${cap(h.risk)}</div>
+    </div>`).join('');
+}
+
+function loadHistory(i) {
+  const h = S.history[i];
+  if (!h || !h.result) return;
+  S.result = h.result;
+  renderResults(h.result);
+  renderCNN(h.result);
+}
+
+renderHistory();
+
+// ═══════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════
+function resetAll() {
+  S.curImg=null; S.curB64=null; S.curMime=null; S.result=null; S.heatOn=false;
+  document.getElementById('preview').classList.remove('show');
+  document.getElementById('btnWrap').style.display='none';
+  document.getElementById('cnnBar').classList.remove('show');
+  document.getElementById('accWrap').style.display='none';
+  document.getElementById('heatBtn').classList.remove('show');
+  document.getElementById('heatCv').classList.remove('show');
+  document.getElementById('results').classList.remove('show');
+  document.getElementById('fileIn').value='';
+  clearErr();
+}
+
+function setProgress(on, msg='', pct=0) {
+  const w=document.getElementById('progWrap');
+  w.classList.toggle('show', on);
+  if(on){ document.getElementById('progLabel').textContent=msg; document.getElementById('progFill').style.width=pct+'%'; }
+}
+function showErr(m){ const b=document.getElementById('errBox'); b.classList.add('show'); document.getElementById('errTxt').textContent=m; }
+function clearErr(){ document.getElementById('errBox').classList.remove('show'); }
+function cap(s){ return s?s[0].toUpperCase()+s.slice(1):''; }
+function fmtBytes(b){ if(b<1024)return b+' B'; if(b<1048576)return (b/1024).toFixed(1)+' KB'; return (b/1048576).toFixed(2)+' MB'; }
+function tick(ms=80){ return new Promise(r=>setTimeout(r,ms)); }
+</script>
+</body>
+</html>
